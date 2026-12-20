@@ -1,0 +1,56 @@
+{
+  "layer": "top",
+  "position": "top",
+  "mode": "hide",
+  "modifier-reset": "release",
+  "height": 34,
+  "margin-top": 6,
+  "margin-left": 10,
+  "margin-right": 10,
+  "start_hidden":true,
+  "modules-left": ["hyprland/workspaces"],
+  "modules-center": ["clock"],
+  "modules-right": ["backlight","pulseaudio","network","battery","tray"],
+
+  "hyprland/workspaces": {
+    "format": "{id}",
+    "on-click": "activate"
+  },
+  "clock": {
+    "format": "{:%a %d %b   %H:%M:%S}",
+    "tooltip-format": "<tt>{calendar}<tt>"
+  },
+  "backlight": {
+    "format": " {percent}%",
+    "scroll-step": 5,
+    "tooltip": false
+  },
+  "pulseaudio": {
+    "format": "{icon} {volume}%",
+    "format-muted": " Muted",
+    "format-icons": {
+      "default": ["", "", ""]
+    },
+    "scroll-step": 5,
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-click-right": "pavucontrol"
+  },
+  "network": {
+    "format-wifi": "  {essid}",
+    "format-ethernet": " Wired",
+    "format-disconnected": "⚠  Offline",
+    "tooltip-format": "{ifname}: {ipaddr}"
+  },
+  "battery": {
+    "states": {
+      "warning": 30,
+      "critical": 15
+    },
+    "format": "{icon} {capacity}%",
+    "format-charging": " {capacity}%",
+    "format-icons": ["", "", "", "", ""]
+  },
+  "tray": {
+    "spacing": 8
+  }
+}

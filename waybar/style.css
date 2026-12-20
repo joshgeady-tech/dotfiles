@@ -23,6 +23,15 @@ window#waybar {
     margin: 4px 3px;
 }
 
+#bluetooth {
+    color: #89b4fa;
+}
+
+#bluetooth.off,
+#bluetooth.disabled {
+    color: #6c7086;
+}
+
 #workspaces button {
     padding: 0 8px;
     color: #a6adc8;

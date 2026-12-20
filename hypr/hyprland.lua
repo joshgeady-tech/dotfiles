@@ -44,6 +44,9 @@ local menu        = "hyprlauncher"
 ---- AUTOSTART ----
 -------------------
 
+hl.on("hyprland.start", function ()
+  hl.exec_cmd('mpvpaper -vs -o "no-audio loop hwdec=auto" ALL ~/Videos/Movies/Hollow_Knight_Silksong_Brightened_4K.mp4')
+end )
 -- See https://wiki.hypr.land/configuring/core/autostart/
 
 -- Autostart necessary processes (like notifications daemons, status bars, etc.)
@@ -92,8 +95,8 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
-        gaps_in  = 5,
-        gaps_out = 5,
+        gaps_in  = 1,
+        gaps_out = 4,
 
         border_size = 1,
 

@@ -10,15 +10,71 @@ PanelWindow {
     id: launcher
     property bool isOpen: false
     property int selectedIndex: 0
-    property int appRefreshTick: 0
+    property var cachedApps: []
+    property var iconCache: ({})
+
+    function resolveIcon(name) {
+        const key = name || ""
+        if (iconCache[key] !== undefined) return iconCache[key]
+        const resolved = key !== ""
+            ? Quickshell.iconPath(key, true)
+            : Quickshell.iconPath("application-x-executable", true)
+        iconCache[key] = resolved
+        return resolved
+    }
+
+    function iconForWindow(win) {
+        const appId = win.wayland?.appId || win.lastIpcObject?.class || ""
+        const entry = appId !== "" ? (DesktopEntries.heuristicLookup(appId) ?? DesktopEntries.byId(appId)) : null
+        return resolveIcon(entry?.icon || appId.toLowerCase())
+    }
+
+    function rebuildAppCache() {
+        const apps = DesktopEntries.applications.values
+        let list = []
+        for (let i = 0; i < apps.length; i++) {
+            const app = apps[i]
+            if (!app || app.noDisplay) continue
+            const name = app.name || ""
+            if (name === "") continue
+            const generic = app.genericName || app.comment || ""
+            const idStr = app.id || ""
+            list.push({
+                kind: "app",
+                title: name,
+                titleLower: name.toLowerCase(),
+                subtitle: generic !== "" ? generic : (idStr !== "" ? idStr : "Application"),
+                genericLower: generic.toLowerCase(),
+                idLower: idStr.toLowerCase(),
+                badge: app.runInTerminal ? "TTY" : "",
+                iconUrl: resolveIcon(app.icon),
+                glyph: "apps",
+                accent: "#cba6f7",
+                appObj: app,
+                score: 1
+            })
+        }
+        list.sort((a, b) => a.title.localeCompare(b.title))
+        cachedApps = list
+    }
+
+    Component.onCompleted: rebuildAppCache()
+
+    Connections {
+        target: DesktopEntries.applications
+        function onValuesChanged() {
+            launcher.rebuildAppCache()
+        }
+    }
 
     function open() {
         closeTimer.stop()
-        appRefreshTick += 1
-        searchInput.text = ""
+        if (cachedApps.length === 0) rebuildAppCache()
+        if (searchInput.text !== "") searchInput.text = ""
         selectedIndex = 0
         visible = true
         isOpen = true
+        shimmerAnim.restart()
         searchInput.forceActiveFocus()
     }
 
@@ -34,25 +90,24 @@ PanelWindow {
 
     Timer {
         id: closeTimer
-        interval: 165
+        interval: 155
         onTriggered: if (!launcher.isOpen) launcher.visible = false
     }
 
+    // Compact centered top-anchored surface (static base offset avoids per-frame Wayland buffer resizes)
     anchors {
         top: true
-        bottom: true
-        left: true
-        right: true
     }
 
     visible: false
     exclusiveZone: 0
+    implicitWidth: 540
+    implicitHeight: card.height + 196
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    property string rawQuery: searchInput.text
-    property string trimmedQuery: rawQuery.trim()
+    property string trimmedQuery: searchInput.text.trim()
     property string mode: {
         if (trimmedQuery.startsWith("@")) return "windows"
         if (trimmedQuery.startsWith(">")) return "shell"
@@ -60,27 +115,9 @@ PanelWindow {
         return "apps"
     }
 
-    function iconForApp(entry) {
-        const name = entry?.icon || ""
-        return name !== ""
-            ? Quickshell.iconPath(name, true)
-            : Quickshell.iconPath("application-x-executable", true)
-    }
-
-    function iconForWindow(win) {
-        const appId = win.wayland?.appId || win.lastIpcObject?.class || ""
-        const entry = appId !== "" ? (DesktopEntries.heuristicLookup(appId) ?? DesktopEntries.byId(appId)) : null
-        const name = entry?.icon || appId.toLowerCase()
-        return name !== ""
-            ? Quickshell.iconPath(name, true)
-            : Quickshell.iconPath("application-x-executable", true)
-    }
-
-    function fuzzyScore(query, target) {
-        if (!query) return 1
-        if (!target) return -1
-        const q = query.toLowerCase()
-        const t = target.toLowerCase()
+    function fuzzyScore(q, t) {
+        if (!q) return 1
+        if (!t) return -1
         if (t === q) return 120
         if (t.startsWith(q)) return 100 - Math.min(20, t.length - q.length)
         const wordIdx = t.indexOf(" " + q)
@@ -104,16 +141,15 @@ PanelWindow {
     }
 
     function evalMath(raw) {
-        let expr = raw.trim()
-        if (expr.startsWith("=")) expr = expr.slice(1).trim()
+        if (!raw) return null
+        const explicit = raw.startsWith("=")
+        const expr = explicit ? raw.slice(1).trim() : raw
         if (expr === "") return null
-
-        const explicit = raw.trim().startsWith("=")
-        if (!explicit && !(/[0-9]/.test(expr) && /[+\-*/%^()]/.test(expr))) {
+        if (!explicit && !(/^[(\-0-9]/.test(expr) && /[+\-*/%^()]/.test(expr))) {
             return null
         }
 
-        let normalized = expr
+        const normalized = expr
             .replace(/\^/g, "**")
             .replace(/\bpi\b/gi, "Math.PI")
             .replace(/\be\b/gi, "Math.E")
@@ -125,21 +161,20 @@ PanelWindow {
         try {
             const val = Function("\"use strict\"; return (" + normalized + ");")()
             if (typeof val === "number" && isFinite(val)) {
-                const rounded = Math.round(val * 1e10) / 1e10
-                return String(rounded)
+                return String(Math.round(val * 1e10) / 1e10)
             }
         } catch (e) {}
         return null
     }
 
     property var results: {
-        const _tick = appRefreshTick
         const q = trimmedQuery
+        const qLower = q.toLowerCase()
         let items = []
 
         // 1. Window Switcher Mode (@)
         if (mode === "windows") {
-            const wq = q.slice(1).trim()
+            const wq = qLower.slice(1).trim()
             const wins = Hyprland.toplevels.values
             for (let i = 0; i < wins.length; i++) {
                 const w = wins[i]
@@ -148,7 +183,7 @@ PanelWindow {
                 const wsId = w.workspace ? w.workspace.id : 0
                 const score = wq === ""
                     ? (100 - i)
-                    : Math.max(fuzzyScore(wq, title), fuzzyScore(wq, cls))
+                    : Math.max(fuzzyScore(wq, title.toLowerCase()), fuzzyScore(wq, cls.toLowerCase()))
                 if (score >= 0) {
                     items.push({
                         kind: "window",
@@ -170,6 +205,7 @@ PanelWindow {
         // 2. Shell Command Mode (>)
         if (mode === "shell") {
             const cmd = q.slice(1).trim()
+            const cmdLower = cmd.toLowerCase()
             if (cmd !== "") {
                 items.push({
                     kind: "shell",
@@ -190,7 +226,7 @@ PanelWindow {
             ]
             for (let i = 0; i < presets.length; i++) {
                 const p = presets[i]
-                if (cmd === "" || p.cmd.toLowerCase().indexOf(cmd.toLowerCase()) !== -1) {
+                if (cmdLower === "" || p.cmd.toLowerCase().indexOf(cmdLower) !== -1) {
                     items.push({
                         kind: "shell",
                         title: p.cmd,
@@ -225,41 +261,36 @@ PanelWindow {
 
         if (mode === "calc") return items
 
-        // 4. Desktop Applications Fuzzy Search
-        const apps = DesktopEntries.applications.values
+        // 4. Cached Desktop Applications Search
+        const apps = cachedApps
+        if (qLower === "") {
+            return items.concat(apps.slice(0, 16))
+        }
+
         let appMatches = []
         for (let i = 0; i < apps.length; i++) {
             const app = apps[i]
-            if (!app || app.noDisplay) continue
-            const name = app.name || ""
-            if (name === "") continue
-            const generic = app.genericName || app.comment || ""
-            const sName = fuzzyScore(q, name)
-            const sGen = q !== "" ? fuzzyScore(q, generic) - 12 : 0
-            const sId = q !== "" ? fuzzyScore(q, app.id || "") - 15 : 0
-            const best = q === "" ? 1 : Math.max(sName, sGen, sId)
+            const sName = fuzzyScore(qLower, app.titleLower)
+            const sGen = fuzzyScore(qLower, app.genericLower) - 12
+            const sId = fuzzyScore(qLower, app.idLower) - 15
+            const best = Math.max(sName, sGen, sId)
             if (best >= 0) {
                 appMatches.push({
                     kind: "app",
-                    title: name,
-                    subtitle: generic !== "" ? generic : (app.id || "Application"),
-                    badge: app.runInTerminal ? "TTY" : "",
-                    iconUrl: iconForApp(app),
+                    title: app.title,
+                    subtitle: app.subtitle,
+                    badge: app.badge,
+                    iconUrl: app.iconUrl,
                     glyph: "apps",
                     accent: "#cba6f7",
-                    appObj: app,
+                    appObj: app.appObj,
                     score: best
                 })
             }
         }
 
-        if (q === "") {
-            appMatches.sort((a, b) => a.title.localeCompare(b.title))
-        } else {
-            appMatches.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
-        }
-
-        return items.concat(appMatches.slice(0, 40))
+        appMatches.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+        return items.concat(appMatches.slice(0, 24))
     }
 
     onResultsChanged: {
@@ -287,43 +318,64 @@ PanelWindow {
         close()
     }
 
-    // Subtle Fullscreen Scrim + Click-Outside-To-Close
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0.03, 0.04, 0.07, launcher.isOpen ? 0.32 : 0.0)
-        Behavior on color { ColorAnimation { duration: 150 } }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: launcher.close()
-        }
-    }
-
-    // Centered Liquid-Glass Launcher Card
+    // Centered Liquid-Glass Launcher Card with GPU Scale Unfurl & Specular Glint
     Rectangle {
         id: card
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: launcher.isOpen ? Math.round(parent.height * 0.20) : Math.round(parent.height * 0.18)
+        x: 0
+        y: launcher.isOpen ? 165 : 136
         width: 540
         height: mainCol.implicitHeight + 24
         radius: 16
         clip: true
 
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.14, 0.16, 0.24, 0.66) }
-            GradientStop { position: 0.35; color: Qt.rgba(0.09, 0.11, 0.17, 0.58) }
-            GradientStop { position: 1.0; color: Qt.rgba(0.06, 0.08, 0.13, 0.68) }
+            GradientStop { position: 0.0; color: Qt.rgba(0.14, 0.16, 0.24, 0.72) }
+            GradientStop { position: 0.35; color: Qt.rgba(0.09, 0.11, 0.17, 0.64) }
+            GradientStop { position: 1.0; color: Qt.rgba(0.06, 0.08, 0.13, 0.74) }
         }
 
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.28)
+        border.color: launcher.isOpen ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.08)
 
         opacity: launcher.isOpen ? 1.0 : 0.0
-        scale: launcher.isOpen ? 1.0 : 0.96
 
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 175; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
-        Behavior on y { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+        transform: Scale {
+            origin.x: card.width / 2
+            origin.y: 0
+            xScale: launcher.isOpen ? 1.0 : 0.92
+            yScale: launcher.isOpen ? 1.0 : 0.88
+
+            Behavior on xScale {
+                NumberAnimation {
+                    duration: launcher.isOpen ? 240 : 140
+                    easing.type: launcher.isOpen ? Easing.OutBack : Easing.InCubic
+                    easing.overshoot: 1.15
+                }
+            }
+            Behavior on yScale {
+                NumberAnimation {
+                    duration: launcher.isOpen ? 255 : 140
+                    easing.type: launcher.isOpen ? Easing.OutBack : Easing.InCubic
+                    easing.overshoot: 1.25
+                }
+            }
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: launcher.isOpen ? 170 : 130
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on y {
+            NumberAnimation {
+                duration: launcher.isOpen ? 235 : 145
+                easing.type: launcher.isOpen ? Easing.OutCubic : Easing.InCubic
+            }
+        }
+        Behavior on border.color {
+            ColorAnimation { duration: 180 }
+        }
 
         // Specular Top Rim Highlight
         Rectangle {
@@ -336,13 +388,55 @@ PanelWindow {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.50) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.55) }
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
+        // One-Shot Liquid-Glass Light Refraction Sweep on Entry
+        Rectangle {
+            id: shimmerSweep
+            y: 0
+            x: -width
+            width: 220
+            height: parent.height
+            visible: opacity > 0
+            opacity: 0.0
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.14) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+
+            ParallelAnimation {
+                id: shimmerAnim
+                NumberAnimation {
+                    target: shimmerSweep
+                    property: "x"
+                    from: -220
+                    to: 540
+                    duration: 420
+                    easing.type: Easing.OutCubic
+                }
+                SequentialAnimation {
+                    NumberAnimation {
+                        target: shimmerSweep
+                        property: "opacity"
+                        from: 0.0
+                        to: 1.0
+                        duration: 120
+                    }
+                    NumberAnimation {
+                        target: shimmerSweep
+                        property: "opacity"
+                        from: 1.0
+                        to: 0.0
+                        duration: 300
+                        easing.type: Easing.OutQuad
+                    }
+                }
+            }
         }
 
         Column {
@@ -350,8 +444,24 @@ PanelWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 12
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            anchors.topMargin: launcher.isOpen ? 12 : 20
             spacing: 10
+            opacity: launcher.isOpen ? 1.0 : 0.0
+
+            Behavior on anchors.topMargin {
+                NumberAnimation {
+                    duration: launcher.isOpen ? 245 : 120
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: launcher.isOpen ? 210 : 110
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             // Recessed Glass Search Input Pill
             Rectangle {
@@ -439,9 +549,8 @@ PanelWindow {
                         }
                     }
 
-                    // Clear Button
+                    // Clear / Close Button
                     Text {
-                        visible: searchInput.text !== ""
                         text: "close"
                         font.family: "Material Symbols Rounded"
                         font.pixelSize: 17
@@ -452,8 +561,12 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                searchInput.text = ""
-                                searchInput.forceActiveFocus()
+                                if (searchInput.text !== "") {
+                                    searchInput.text = ""
+                                    searchInput.forceActiveFocus()
+                                } else {
+                                    launcher.close()
+                                }
                             }
                         }
                     }
@@ -546,7 +659,7 @@ PanelWindow {
                 color: "#7f849c"
             }
 
-            // Results List
+            // Buffered Results List
             ListView {
                 id: resultList
                 visible: launcher.results.length > 0
@@ -554,6 +667,8 @@ PanelWindow {
                 height: Math.min(344, launcher.results.length * 43)
                 clip: true
                 spacing: 3
+                cacheBuffer: 480
+                highlightMoveDuration: 0
                 model: launcher.results
                 currentIndex: launcher.selectedIndex
                 boundsBehavior: Flickable.StopAtBounds
@@ -572,8 +687,6 @@ PanelWindow {
                         : (rowHover.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
                     border.width: isSelected ? 1 : 0
                     border.color: Qt.rgba(0.54, 0.71, 0.98, 0.55)
-
-                    Behavior on color { ColorAnimation { duration: 90 } }
 
                     HoverHandler {
                         id: rowHover

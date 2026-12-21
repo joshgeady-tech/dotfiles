@@ -9,17 +9,18 @@ import QtQuick.Layouts
 Row {
     id: rightRoot
     spacing: 2
-    readonly property bool anyOpen: wifiDrop.visible || btDrop.visible || powerDrop.visible
+    readonly property bool anyOpen: wifiDrop.visible || btDrop.visible || kdeDrop.visible || powerDrop.visible
 
     PwObjectTracker {
         objects: [ Pipewire.defaultAudioSink ]
     }
 
-    // 1. Wi-Fi Segment (locks to connected icon whenever an active Wi-Fi connection exists)
+    // 1. Wi-Fi Segment (LC_ALL=C + --rescan no prevents false scanning icon when connected)
     BarSegment {
         id: wifiSeg
         padX: 5
         property bool wifiEnabled: true
+        property bool wifiConnected: false
         property string activeSsid: ""
         property var networks: []
         property var savedNames: []
@@ -35,16 +36,21 @@ Row {
             running: true
             command: [
                 "bash", "-c",
-                "active=$(nmcli -t -f TYPE,STATE,CONNECTION connection show --active | awk -F: '$1==\"802-11-wireless\" && $2==\"activated\"{print $3; exit}'); " +
-                "echo \"ACTIVE:$active\"; " +
-                "echo \"RADIO:$(nmcli radio wifi)\"; " +
-                "nmcli -t -f NAME connection show | sed 's/^/SAVED:/'; " +
-                "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list | sed 's/^/NET:/'"
+                "export LC_ALL=C; " +
+                "radio=$(nmcli radio wifi 2>/dev/null); " +
+                "echo \"RADIO:$radio\"; " +
+                "conn=$(nmcli -t -f TYPE,STATE,CONNECTION connection show --active 2>/dev/null | awk -F: '$1==\"802-11-wireless\" && $2==\"activated\"{print $3; exit}'); " +
+                "devstate=$(nmcli -t -f TYPE,STATE device 2>/dev/null | awk -F: '$1==\"wifi\" && $2==\"connected\"{print \"1\"; exit}'); " +
+                "echo \"CONN:$conn\"; " +
+                "echo \"DEV:$devstate\"; " +
+                "nmcli -t -f NAME connection show 2>/dev/null | sed 's/^/SAVED:/'; " +
+                "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan no 2>/dev/null | sed 's/^/NET:/'"
             ]
             stdout: StdioCollector {
                 onStreamFinished: {
                     const lines = this.text.split("\n")
                     let activeConn = ""
+                    let devConnected = false
                     let enabled = true
                     let saved = []
                     let nets = []
@@ -53,8 +59,10 @@ Row {
 
                     for (let i = 0; i < lines.length; i++) {
                         const line = lines[i]
-                        if (line.startsWith("ACTIVE:")) {
-                            activeConn = line.slice(7).trim()
+                        if (line.startsWith("CONN:")) {
+                            activeConn = line.slice(5).trim()
+                        } else if (line.startsWith("DEV:")) {
+                            devConnected = line.slice(4).trim() === "1"
                         } else if (line.startsWith("RADIO:")) {
                             enabled = line.slice(6).trim() === "enabled"
                         } else if (line.startsWith("SAVED:")) {
@@ -80,7 +88,9 @@ Row {
                     wifiSeg.wifiEnabled = enabled
                     wifiSeg.savedNames = saved
                     if (nets.length > 0) wifiSeg.networks = nets.slice(0, 8)
-                    wifiSeg.activeSsid = enabled ? (activeConn !== "" ? activeConn : scanActive) : ""
+                    const resolvedSsid = scanActive !== "" ? scanActive : activeConn
+                    wifiSeg.activeSsid = enabled ? resolvedSsid : ""
+                    wifiSeg.wifiConnected = enabled && (devConnected || resolvedSsid !== "")
                 }
             }
         }
@@ -98,11 +108,14 @@ Row {
         }
 
         Text {
-            text: !wifiSeg.wifiEnabled ? "wifi_off" : (wifiSeg.activeSsid !== "" ? "wifi" : "wifi_find")
+            text: !wifiSeg.wifiEnabled
+                ? "wifi_off"
+                : (wifiSeg.wifiConnected ? "wifi" : "wifi_find")
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
-            color: wifiSeg.wifiEnabled && wifiSeg.activeSsid !== "" ? "#89b4fa" : "#7f849c"
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+            color: wifiSeg.wifiEnabled && wifiSeg.wifiConnected ? "#89b4fa" : "#7f849c"
         }
 
         MouseArea {
@@ -127,7 +140,9 @@ Row {
             RowLayout {
                 width: parent.width
                 Text {
-                    text: wifiSeg.activeSsid !== "" ? wifiSeg.activeSsid : (wifiSeg.wifiEnabled ? "Wi-Fi" : "Wi-Fi Off")
+                    text: wifiSeg.activeSsid !== ""
+                        ? wifiSeg.activeSsid
+                        : (wifiSeg.wifiConnected ? "Connected" : (wifiSeg.wifiEnabled ? "Wi-Fi" : "Wi-Fi Off"))
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                     font.family: "0xProto Nerd Font"
@@ -139,8 +154,9 @@ Row {
                     visible: wifiSeg.wifiEnabled
                     text: "refresh"
                     font.family: "Material Symbols Rounded"
-                    font.pixelSize: 15
-                    font.weight: Font.Bold
+                    font.pixelSize: 17
+                    font.weight: Font.Black
+                    font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                     color: "#a6adc8"
                     MouseArea {
                         anchors.fill: parent
@@ -232,8 +248,9 @@ Row {
                     Text {
                         text: "arrow_forward"
                         font.family: "Material Symbols Rounded"
-                        font.pixelSize: 15
-                        font.weight: Font.Bold
+                        font.pixelSize: 17
+                        font.weight: Font.Black
+                        font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                         color: "#89b4fa"
                         MouseArea {
                             anchors.fill: parent
@@ -269,8 +286,9 @@ Row {
                         Text {
                             text: (modelData.active || modelData.ssid === wifiSeg.activeSsid) ? "check_circle" : "wifi"
                             font.family: "Material Symbols Rounded"
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
+                            font.pixelSize: 16
+                            font.weight: Font.Black
+                            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                             color: (modelData.active || modelData.ssid === wifiSeg.activeSsid) ? "#a6e3a1" : "#89b4fa"
                         }
                         Text {
@@ -286,8 +304,9 @@ Row {
                             visible: modelData.secure
                             text: "lock"
                             font.family: "Material Symbols Rounded"
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
+                            font.pixelSize: 14
+                            font.weight: Font.Black
+                            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                             color: "#7f849c"
                         }
                         Text {
@@ -361,8 +380,9 @@ Row {
         Text {
             text: !btSeg.btOn ? "bluetooth_disabled" : (btSeg.anyConnected ? "bluetooth_connected" : "bluetooth")
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
             color: btSeg.btOn ? (btSeg.anyConnected ? "#94e2d5" : "#89b4fa") : "#7f849c"
         }
 
@@ -410,8 +430,9 @@ Row {
                     visible: btSeg.btOn
                     text: btSeg.adapter?.discovering ? "sync" : "radar"
                     font.family: "Material Symbols Rounded"
-                    font.pixelSize: 15
-                    font.weight: Font.Bold
+                    font.pixelSize: 17
+                    font.weight: Font.Black
+                    font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                     color: btSeg.adapter?.discovering ? "#89b4fa" : "#a6adc8"
                     MouseArea {
                         anchors.fill: parent
@@ -461,8 +482,9 @@ Row {
                         Text {
                             text: modelData.connected ? "bluetooth_connected" : "bluetooth"
                             font.family: "Material Symbols Rounded"
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
+                            font.pixelSize: 16
+                            font.weight: Font.Black
+                            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                             color: modelData.connected ? "#a6e3a1" : "#7f849c"
                         }
                         Text {
@@ -512,8 +534,9 @@ Row {
                         Text {
                             text: "add_circle"
                             font.family: "Material Symbols Rounded"
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
+                            font.pixelSize: 16
+                            font.weight: Font.Black
+                            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                             color: "#89b4fa"
                         }
                         Text {
@@ -550,8 +573,9 @@ Row {
         Text {
             text: audioSeg.audio?.muted ? "volume_off" : "volume_up"
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
             color: audioSeg.audio?.muted ? "#f38ba8" : "#cdd6f4"
         }
         Text {
@@ -574,33 +598,49 @@ Row {
         }
     }
 
-    // 4. KDE Connect Segment
+    // 4. KDE Connect Segment with Classic Dropdown Menu
     BarSegment {
         id: kdeSeg
         padX: 5
         property string deviceId: ""
+        property string deviceName: ""
         property string bat: ""
+        property bool charging: false
+
+        function refreshKde() {
+            if (!kdeProc.running) kdeProc.running = true
+        }
 
         Process {
             id: kdeProc
             running: true
             command: [
                 "bash", "-c",
-                "id=$(kdeconnect-cli -a --id-only 2>/dev/null | head -n1); " +
+                "export LC_ALL=C; " +
+                "line=$(kdeconnect-cli -a 2>/dev/null | head -n1); " +
+                "[ -z \"$line\" ] && exit 0; " +
+                "id=$(echo \"$line\" | sed -n 's/^- .*: \\([^ ]*\\) (.*/\\1/p'); " +
+                "name=$(echo \"$line\" | sed -n 's/^- \\(.*\\): [^ ]* (.*/\\1/p'); " +
+                "[ -z \"$id\" ] && id=$(kdeconnect-cli -a --id-only 2>/dev/null | head -n1); " +
                 "[ -z \"$id\" ] && exit 0; " +
                 "bat=$(gdbus call --session --dest org.kde.kdeconnect --object-path /modules/kdeconnect/devices/$id/battery --method org.freedesktop.DBus.Properties.Get org.kde.kdeconnect.device.battery charge 2>/dev/null | grep -oE '[0-9]+' | tail -n1); " +
-                "echo \"$id|$bat\""
+                "chg=$(gdbus call --session --dest org.kde.kdeconnect --object-path /modules/kdeconnect/devices/$id/battery --method org.freedesktop.DBus.Properties.Get org.kde.kdeconnect.device.battery isCharging 2>/dev/null | grep -oE 'true|false' | tail -n1); " +
+                "echo \"$id|$name|$bat|$chg\""
             ]
             stdout: StdioCollector {
                 onStreamFinished: {
                     const out = this.text.trim()
                     if (out === "") {
                         kdeSeg.deviceId = ""
+                        kdeSeg.deviceName = ""
                         kdeSeg.bat = ""
+                        kdeSeg.charging = false
                     } else {
                         const parts = out.split("|")
                         kdeSeg.deviceId = parts[0] || ""
-                        kdeSeg.bat = parts[1] ? parts[1] + "%" : ""
+                        kdeSeg.deviceName = parts[1] || "Phone"
+                        kdeSeg.bat = parts[2] ? parts[2] + "%" : ""
+                        kdeSeg.charging = parts[3] === "true"
                     }
                 }
             }
@@ -610,14 +650,15 @@ Row {
             interval: 15000
             running: true
             repeat: true
-            onTriggered: kdeProc.running = true
+            onTriggered: kdeSeg.refreshKde()
         }
 
         Text {
             text: kdeSeg.deviceId !== "" ? "smartphone" : "phonelink_off"
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
             color: kdeSeg.deviceId !== "" ? "#f5c2e7" : "#7f849c"
         }
         Text {
@@ -633,10 +674,234 @@ Row {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                if (kdeSeg.deviceId !== "") {
-                    Quickshell.execDetached(["kdeconnect-cli", "-d", kdeSeg.deviceId, "--ring"])
-                } else {
-                    Quickshell.execDetached(["kdeconnect-settings"])
+                kdeDrop.pinned = !kdeDrop.pinned
+                if (kdeDrop.pinned) kdeSeg.refreshKde()
+            }
+        }
+
+        GlassDropdown {
+            id: kdeDrop
+            anchorItem: kdeSeg
+            triggerHovered: kdeSeg.hovered
+            alignRight: true
+            popupWidth: 225
+
+            onVisibleChanged: if (visible) kdeSeg.refreshKde()
+
+            // Device Header
+            RowLayout {
+                width: parent.width
+                spacing: 6
+
+                Text {
+                    text: kdeSeg.deviceId !== "" ? "smartphone" : "phonelink_off"
+                    font.family: "Material Symbols Rounded"
+                    font.pixelSize: 16
+                    font.weight: Font.Black
+                    font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+                    color: kdeSeg.deviceId !== "" ? "#f5c2e7" : "#7f849c"
+                }
+
+                Text {
+                    text: kdeSeg.deviceId !== "" ? kdeSeg.deviceName : "No Device Connected"
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    font.family: "0xProto Nerd Font"
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: "#eef2ff"
+                }
+
+                Row {
+                    visible: kdeSeg.bat !== ""
+                    spacing: 2
+                    Text {
+                        text: kdeSeg.charging ? "battery_charging_full" : "battery_5_bar"
+                        font.family: "Material Symbols Rounded"
+                        font.pixelSize: 14
+                        font.weight: Font.Black
+                        font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+                        color: kdeSeg.charging ? "#a6e3a1" : "#f5c2e7"
+                    }
+                    Text {
+                        text: kdeSeg.bat
+                        font.family: "0xProto Nerd Font"
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: kdeSeg.charging ? "#a6e3a1" : "#f5c2e7"
+                    }
+                }
+
+                Text {
+                    text: "refresh"
+                    font.family: "Material Symbols Rounded"
+                    font.pixelSize: 16
+                    font.weight: Font.Black
+                    font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+                    color: "#a6adc8"
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            Quickshell.execDetached(["kdeconnect-cli", "--refresh"])
+                            kdeSeg.refreshKde()
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Qt.rgba(1, 1, 1, 0.12)
+            }
+
+            // Classic KDE Connect Actions (When Connected)
+            Column {
+                visible: kdeSeg.deviceId !== ""
+                width: parent.width
+                spacing: 3
+
+                Repeater {
+                    model: [
+                        {
+                            label: "Ring Device",
+                            icon: "notifications_active",
+                            color: "#f5c2e7",
+                            action: "ring"
+                        },
+                        {
+                            label: "Send File...",
+                            icon: "upload_file",
+                            color: "#89b4fa",
+                            action: "file"
+                        },
+                        {
+                            label: "Send Clipboard",
+                            icon: "content_paste_go",
+                            color: "#94e2d5",
+                            action: "clipboard"
+                        },
+                        {
+                            label: "Send SMS",
+                            icon: "chat",
+                            color: "#a6e3a1",
+                            action: "sms"
+                        },
+                        {
+                            label: "Browse Device",
+                            icon: "folder_open",
+                            color: "#f9e2af",
+                            action: "browse"
+                        }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: parent.width
+                        height: 24
+                        radius: 6
+                        color: kdeActHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : "transparent"
+
+                        HoverHandler { id: kdeActHover }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            spacing: 8
+
+                            Text {
+                                text: modelData.icon
+                                font.family: "Material Symbols Rounded"
+                                font.pixelSize: 16
+                                font.weight: Font.Black
+                                font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+                                color: modelData.color
+                            }
+
+                            Text {
+                                text: modelData.label
+                                Layout.fillWidth: true
+                                font.family: "0xProto Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: "#cdd6f4"
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const id = kdeSeg.deviceId
+                                if (id === "") return
+                                if (modelData.action === "ring") {
+                                    Quickshell.execDetached(["kdeconnect-cli", "-d", id, "--ring"])
+                                } else if (modelData.action === "file") {
+                                    Quickshell.execDetached([
+                                        "bash", "-c",
+                                        "f=$(zenity --file-selection 2>/dev/null || kdialog --getopenfilename 2>/dev/null); [ -n \"$f\" ] && kdeconnect-cli -d \"$1\" --share \"$f\"",
+                                        "_", id
+                                    ])
+                                } else if (modelData.action === "clipboard") {
+                                    Quickshell.execDetached([
+                                        "bash", "-c",
+                                        "txt=$(wl-paste 2>/dev/null || xclip -o -selection clipboard 2>/dev/null); [ -n \"$txt\" ] && kdeconnect-cli -d \"$1\" --share-text \"$txt\"",
+                                        "_", id
+                                    ])
+                                } else if (modelData.action === "sms") {
+                                    Quickshell.execDetached(["kdeconnect-sms"])
+                                } else if (modelData.action === "browse") {
+                                    Quickshell.execDetached([
+                                        "bash", "-c",
+                                        "gdbus call --session --dest org.kde.kdeconnect --object-path /modules/kdeconnect/devices/$1/sftp --method org.kde.kdeconnect.device.sftp.mount >/dev/null 2>&1; sleep 0.4; xdg-open \"/run/user/$(id -u)/$1\"",
+                                        "_", id
+                                    ])
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // KDE Connect Settings Footer Action (Always Available)
+            Rectangle {
+                width: parent.width
+                height: 24
+                radius: 6
+                color: kdeSetHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : "transparent"
+
+                HoverHandler { id: kdeSetHover }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: 6
+                    spacing: 8
+
+                    Text {
+                        text: "settings"
+                        font.family: "Material Symbols Rounded"
+                        font.pixelSize: 16
+                        font.weight: Font.Black
+                        font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
+                        color: "#bac2de"
+                    }
+
+                    Text {
+                        text: kdeSeg.deviceId !== "" ? "KDE Connect Settings" : "Pair / Open Settings"
+                        Layout.fillWidth: true
+                        font.family: "0xProto Nerd Font"
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: "#bac2de"
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Quickshell.execDetached(["kdeconnect-settings"])
                 }
             }
         }
@@ -653,8 +918,9 @@ Row {
         Text {
             text: !UPower.onBattery ? "battery_charging_full" : "battery_5_bar"
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
             color: batSeg.batColor
         }
         Text {
@@ -674,8 +940,9 @@ Row {
         Text {
             text: "power_settings_new"
             font.family: "Material Symbols Rounded"
-            font.pixelSize: 16
-            font.weight: Font.Bold
+            font.pixelSize: 18
+            font.weight: Font.Black
+            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
             color: "#f38ba8"
         }
 
@@ -717,8 +984,9 @@ Row {
                         Text {
                             text: modelData.icon
                             font.family: "Material Symbols Rounded"
-                            font.pixelSize: 15
-                            font.weight: Font.Bold
+                            font.pixelSize: 17
+                            font.weight: Font.Black
+                            font.variableAxes: ({ "wght": 700, "GRAD": 200, "FILL": 1 })
                             color: modelData.color
                         }
                         Text {

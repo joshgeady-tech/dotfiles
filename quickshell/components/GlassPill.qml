@@ -5,27 +5,27 @@ Rectangle {
     id: pill
     default property alias content: innerRow.data
     property alias hovered: hoverHandler.hovered
-    property int padX: 12
+    property int padX: 8
 
-    implicitHeight: 32
+    implicitHeight: 26
     implicitWidth: innerRow.implicitWidth + (padX * 2)
-    radius: 11
+    radius: 8
     color: hoverHandler.hovered
-        ? Qt.rgba(0.14, 0.15, 0.23, 0.48)
-        : Qt.rgba(0.08, 0.08, 0.13, 0.34)
+        ? Qt.rgba(0.14, 0.15, 0.22, 0.42)
+        : Qt.rgba(0.07, 0.08, 0.12, 0.26)
     border.width: 1
     border.color: hoverHandler.hovered
-        ? Qt.rgba(0.54, 0.71, 0.98, 0.35)
-        : Qt.rgba(0.80, 0.84, 0.96, 0.16)
+        ? Qt.rgba(0.54, 0.71, 0.98, 0.28)
+        : Qt.rgba(1, 1, 1, 0.09)
 
-    Behavior on color { ColorAnimation { duration: 130 } }
-    Behavior on border.color { ColorAnimation { duration: 130 } }
+    Behavior on color { ColorAnimation { duration: 120 } }
+    Behavior on border.color { ColorAnimation { duration: 120 } }
 
     HoverHandler { id: hoverHandler }
 
     RowLayout {
         id: innerRow
         anchors.centerIn: parent
-        spacing: 8
+        spacing: 5
     }
 }

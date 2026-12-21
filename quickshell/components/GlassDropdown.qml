@@ -7,9 +7,12 @@ PopupWindow {
     required property bool triggerHovered
     default property alias content: body.data
 
-    property int popupWidth: 260
-    property int popupHeight: body.implicitHeight + 24
-    property bool keepOpen: triggerHovered || popupHover.hovered
+    property int popupWidth: 240
+    property bool alignRight: false
+    property bool pinned: false
+    property bool openOnHover: true
+    property bool forceOpen: false
+    property bool keepOpen: forceOpen || pinned || (openOnHover && triggerHovered) || popupHover.hovered
 
     onKeepOpenChanged: {
         if (keepOpen) {
@@ -22,25 +25,25 @@ PopupWindow {
 
     Timer {
         id: closeTimer
-        interval: 220
+        interval: 200
         onTriggered: if (!popup.keepOpen) popup.visible = false
     }
 
     anchor.item: anchorItem
-    anchor.edges: Edges.Bottom | Edges.Left
-    anchor.gravity: Edges.Bottom | Edges.Right
-    anchor.margins.top: 6
+    anchor.rect: Qt.rect(0, 0, anchorItem.width, anchorItem.height + 5)
+    anchor.edges: alignRight ? (Edges.Bottom | Edges.Right) : (Edges.Bottom | Edges.Left)
+    anchor.gravity: alignRight ? (Edges.Bottom | Edges.Left) : (Edges.Bottom | Edges.Right)
 
     implicitWidth: popupWidth
-    implicitHeight: popupHeight
+    implicitHeight: body.implicitHeight + 20
     color: "transparent"
 
     Rectangle {
         anchors.fill: parent
-        radius: 13
-        color: Qt.rgba(0.08, 0.09, 0.14, 0.78)
+        radius: 10
+        color: Qt.rgba(0.07, 0.08, 0.12, 0.76)
         border.width: 1
-        border.color: Qt.rgba(0.80, 0.84, 0.96, 0.22)
+        border.color: Qt.rgba(1, 1, 1, 0.12)
 
         HoverHandler { id: popupHover }
 
@@ -49,8 +52,8 @@ PopupWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 12
-            spacing: 8
+            anchors.margins: 10
+            spacing: 6
         }
     }
 }

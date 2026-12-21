@@ -2,6 +2,7 @@
     "layer": "overlay",
     "position": "top",
     "exclusive": false,
+    "blur": true,
     "start_hidden": true,
     "height": 34,
     "margin-top": 6,

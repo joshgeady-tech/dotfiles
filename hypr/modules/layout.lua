@@ -18,6 +18,9 @@ hl.config({
       layout = "scrolling"
     },
     scrolling = {
+        follow_focus = 2,
+        follow_min_visible = 0.0,
+        focus_fit_method = 1,
         fullscreen_on_one_column = true,
     },
 })

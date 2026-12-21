@@ -21,7 +21,6 @@ hl.config({
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
 
-        layout = "dwindle",
     },
 
     decoration = {
@@ -30,20 +29,20 @@ hl.config({
 
         -- Change transparency of focused and unfocused windows
         active_opacity   = 1.0,
-        inactive_opacity = 0.5,
+        inactive_opacity = 0.65,
 
         shadow = {
             enabled      = true,
             range        = 4,
             render_power = 3,
-            color        = '0xee1a1a1a',
+            color        = '0xee121212',
         },
 
         blur = {
             enabled   = true,
-            size      = 3,
+            size      = 6,
             passes    = 1,
-            vibrancy  = 0.1696,
+            vibrancy  = 0.9,
         },
     },
 
@@ -99,25 +98,3 @@ hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "
 --     border_size = 0,
 --     rounding    = 0,
 -- })
-
--- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
-hl.config({
-    dwindle = {
-        preserve_split = true, -- You probably want this
-    },
-})
-
--- See https://wiki.hypr.land/configuring/layouts/master-layout/ for more
-hl.config({
-    master = {
-        new_status = "master",
-    },
-})
-
--- See https://wiki.hypr.land/configuring/layouts/scrolling-layout/ for more
-hl.config({
-    scrolling = {
-        fullscreen_on_one_column = true,
-    },
-})
-

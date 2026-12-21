@@ -1,10 +1,18 @@
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import "components"
 
 ShellRoot {
+    IpcHandler {
+        target: "launcher"
+        function toggle(): void { launcher.toggle() }
+        function open(): void { launcher.open() }
+        function close(): void { launcher.close() }
+    }
+
     Variants {
         model: Quickshell.screens
 
@@ -135,5 +143,9 @@ ShellRoot {
                 }
             }
         }
+    }
+
+    Launcher {
+        id: launcher
     }
 }

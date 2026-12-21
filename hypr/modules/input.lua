@@ -16,11 +16,7 @@ hl.config({
     },
 })
 
-hl.gesture({
-    fingers = 3,
-    direction = "horizontal",
-    action = "workspace"
-})
+
 
 -- Example per-devitruenfig
 -- See https://wiki.hypr.land/configuring/core/devices/ for more

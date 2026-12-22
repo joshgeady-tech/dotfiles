@@ -964,7 +964,7 @@ Row {
                     { label: "Shutdown", icon: "power_settings_new", color: "#f38ba8", cmd: ["systemctl", "poweroff"] },
                     { label: "Reboot",   icon: "restart_alt",        color: "#fab387", cmd: ["systemctl", "reboot"] },
                     { label: "Suspend",  icon: "bedtime",            color: "#89b4fa", cmd: ["systemctl", "suspend"] },
-                    { label: "Lock",     icon: "lock",               color: "#a6e3a1", cmd: ["loginctl", "lock-session"] }
+                    { label: "Lock",     icon: "lock",               color: "#a6e3a1", cmd: ["qs", "ipc", "call", "lock", "lock"] }
                 ]
                 delegate: Rectangle {
                     required property var modelData

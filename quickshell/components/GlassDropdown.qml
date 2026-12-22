@@ -19,8 +19,10 @@ PopupWindow {
         if (wantOpen) {
             closeTimer.stop()
             hideDelayTimer.stop()
+            const wasClosed = !popup.openState
             popup.visible = true
             popup.openState = true
+            if (wasClosed) shimmerAnim.restart()
         } else {
             closeTimer.restart()
         }
@@ -39,7 +41,7 @@ PopupWindow {
 
     Timer {
         id: hideDelayTimer
-        interval: 185
+        interval: 270
         onTriggered: if (!popup.wantOpen) popup.visible = false
     }
 
@@ -56,26 +58,59 @@ PopupWindow {
         anchors.left: parent.left
         anchors.right: parent.right
         height: body.implicitHeight + 20
-        y: popup.openState ? 5 : -4
+        y: popup.openState ? 5 : -8
         radius: 13
         clip: true
 
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.14, 0.16, 0.24, 0.56) }
-            GradientStop { position: 0.35; color: Qt.rgba(0.09, 0.11, 0.17, 0.48) }
-            GradientStop { position: 1.0; color: Qt.rgba(0.06, 0.08, 0.13, 0.58) }
+            GradientStop { position: 0.0; color: Qt.rgba(0.14, 0.16, 0.24, 0.62) }
+            GradientStop { position: 0.35; color: Qt.rgba(0.09, 0.11, 0.17, 0.54) }
+            GradientStop { position: 1.0; color: Qt.rgba(0.06, 0.08, 0.13, 0.64) }
         }
 
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.26)
+        border.color: popup.openState ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.08)
 
-        transformOrigin: Item.Top
         opacity: popup.openState ? 1.0 : 0.0
-        scale: popup.openState ? 1.0 : 0.94
 
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
-        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        // Directional GPU scale anchored near the triggering bar segment
+        transform: Scale {
+            origin.x: popup.alignRight ? Math.max(18, card.width - 18) : 18
+            origin.y: 0
+            xScale: popup.openState ? 1.0 : 0.92
+            yScale: popup.openState ? 1.0 : 0.82
+
+            Behavior on xScale {
+                NumberAnimation {
+                    duration: popup.openState ? 420 : 240
+                    easing.type: popup.openState ? Easing.OutBack : Easing.InCubic
+                    easing.overshoot: 1.1
+                }
+            }
+            Behavior on yScale {
+                NumberAnimation {
+                    duration: popup.openState ? 450 : 250
+                    easing.type: popup.openState ? Easing.OutBack : Easing.InCubic
+                    easing.overshoot: 1.2
+                }
+            }
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: popup.openState ? 320 : 230
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on y {
+            NumberAnimation {
+                duration: popup.openState ? 410 : 250
+                easing.type: popup.openState ? Easing.OutCubic : Easing.InCubic
+            }
+        }
+        Behavior on border.color {
+            ColorAnimation { duration: 320 }
+        }
 
         // Specular top rim highlight
         Rectangle {
@@ -88,20 +123,83 @@ PopupWindow {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.45) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.50) }
                 GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        // One-shot glass light sweep scaled to each dropdown's width
+        Rectangle {
+            id: shimmerSweep
+            y: 0
+            width: Math.max(110, card.width * 0.55)
+            x: -width
+            height: parent.height
+            visible: opacity > 0
+            opacity: 0.0
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.16) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+
+            ParallelAnimation {
+                id: shimmerAnim
+                NumberAnimation {
+                    target: shimmerSweep
+                    property: "x"
+                    from: -shimmerSweep.width
+                    to: card.width
+                    duration: 700
+                    easing.type: Easing.OutCubic
+                }
+                SequentialAnimation {
+                    NumberAnimation {
+                        target: shimmerSweep
+                        property: "opacity"
+                        from: 0.0
+                        to: 1.0
+                        duration: 200
+                    }
+                    NumberAnimation {
+                        target: shimmerSweep
+                        property: "opacity"
+                        from: 1.0
+                        to: 0.0
+                        duration: 500
+                        easing.type: Easing.OutQuad
+                    }
+                }
             }
         }
 
         HoverHandler { id: popupHover }
 
+        // Staggered inner content settle
         Column {
             id: body
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            anchors.topMargin: popup.openState ? 10 : 18
             spacing: 7
+            opacity: popup.openState ? 1.0 : 0.0
+
+            Behavior on anchors.topMargin {
+                NumberAnimation {
+                    duration: popup.openState ? 460 : 200
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: popup.openState ? 400 : 190
+                    easing.type: Easing.OutCubic
+                }
+            }
         }
     }
 }

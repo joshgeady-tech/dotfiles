@@ -13,6 +13,11 @@ ShellRoot {
         function close(): void { launcher.close() }
     }
 
+    IpcHandler {
+        target: "lock"
+        function lock(): void { lockScreen.lock() }
+    }
+
     Variants {
         model: Quickshell.screens
 
@@ -147,5 +152,9 @@ ShellRoot {
 
     Launcher {
         id: launcher
+    }
+
+    LockScreen {
+        id: lockScreen
     }
 }

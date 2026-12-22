@@ -58,7 +58,12 @@ PanelWindow {
         cachedApps = list
     }
 
-    Component.onCompleted: rebuildAppCache()
+    Timer {
+        id: startupCacheTimer
+        interval: 1200
+        running: true
+        onTriggered: launcher.rebuildAppCache()
+    }
 
     Connections {
         target: DesktopEntries.applications

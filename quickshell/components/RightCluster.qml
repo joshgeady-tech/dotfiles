@@ -961,8 +961,8 @@ Row {
 
             Repeater {
                 model: [
-                    { label: "Shutdown", icon: "power_settings_new", color: "#f38ba8", cmd: ["systemctl", "poweroff"] },
-                    { label: "Reboot",   icon: "restart_alt",        color: "#fab387", cmd: ["systemctl", "reboot"] },
+                    { label: "Shutdown", icon: "power_settings_new", color: "#f38ba8", cmd: ["systemctl", "poweroff","--no-wall"] },
+                    { label: "Reboot",   icon: "restart_alt",        color: "#fab387", cmd: ["systemctl", "reboot","--no-wall"] },
                     { label: "Suspend",  icon: "bedtime",            color: "#89b4fa", cmd: ["systemctl", "suspend"] },
                     { label: "Lock",     icon: "lock",               color: "#a6e3a1", cmd: ["qs", "ipc", "call", "lock", "lock"] }
                 ]

@@ -1,6 +1,7 @@
 --Mouse cursor
 hl.env("XCURSOR_THEME","Bibata-Modern-Ice")
-hl.env("XCURSOR_SIZE", "16")
+hl.env("XCURSOR_SIZE", "20")
+hl.env("HYPRCURSOR_SIZE","20")
 
 --Hyprland env var
 hl.env("HYPRLAND_NO_SD_NOTIFY","1")
